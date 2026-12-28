@@ -34,13 +34,14 @@ impl Drop for Canvas {
     }
 }
 
-struct Text {
+/// Шрифт плашки.
+pub struct Text {
     style: Retained<NSDictionary<NSString, AnyObject>>,
     height: usize,
 }
 
 impl Text {
-    fn new(size: f32, height: usize) -> Text {
+    pub fn new(size: f32, height: usize) -> Text {
         unsafe {
             let font: Retained<AnyObject> = msg_send![class!(NSFont), systemFontOfSize: size as f64];
             let white: Retained<AnyObject> = msg_send![class!(NSColor), whiteColor];

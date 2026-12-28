@@ -50,12 +50,18 @@ impl Drop for Canvas {
     }
 }
 
-struct Text {
+/// Шрифт плашки.
+pub struct Text {
     font: HFONT,
     height: i32,
 }
 
 impl Text {
+    pub fn new(size: f32, height: usize) -> Text {
+        let font = unsafe { CreateFontW(-size as i32, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI")) };
+        Text { font, height: height as i32 }
+    }
+
     fn size(&self, dc: HDC, text: &[u16]) -> SIZE {
         let mut size = SIZE::default();
         unsafe {
@@ -110,8 +116,7 @@ impl Overlay {
             let size = SIZE { cx: ((WIDTH * scale) as i32).min(area.right - area.left), cy: (HEIGHT * scale) as i32 };
             let corner = POINT { x: (area.left + area.right - size.cx) / 2, y: area.bottom - size.cy - (BOTTOM * scale) as i32 };
 
-            let font = CreateFontW(-(FONT * scale) as i32, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
-            let font = Text { font, height: size.cy };
+            let font = Text::new(FONT * scale, size.cy as usize);
             let mut canvas = Canvas::new(size.cx, size.cy)?;
             let pill = Pill::new(size.cx as usize, size.cy as usize, scale);
             pill.fill(canvas.pixels());

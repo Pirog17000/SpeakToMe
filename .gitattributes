@@ -1,3 +1,4 @@
 *.tzf binary
 *.onnx binary
 tinylid.bin binary
+*.webp binary

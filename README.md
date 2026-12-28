@@ -1,16 +1,34 @@
-# SpeakToMe
+<h1 align="center">SpeakToMe</h1>
 
-[Русская версия](README.ru.md)
+<p align="center">
+  Hold the keys, speak, and the text appears right where you type.<br>
+  Offline dictation for Windows and macOS, powered by <a href="https://huggingface.co/TelegramMessenger/TinyASR">TinyASR by Telegram</a>.
+</p>
 
-Push-to-talk dictation for Windows and macOS. Hold **Ctrl+Space** (on a Mac **⌥Space**, Option+Space) and speak: the text is typed into the focused field as you talk and copied to the clipboard. Runs entirely on your computer, on the CPU. English and Russian.
+<p align="center">
+  <img src="docs/demo.webp" width="520" alt="The dictation overlay: recognized text runs through a pill with an animated gradient border">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Pirog17000/SpeakToMe/releases/latest"><b>Download</b></a> · <a href="README.ru.md">Русская версия</a>
+</p>
+
+| | Windows 10, 11 | macOS 13+ |
+|---|---|---|
+| **Hold to dictate** | `Ctrl` + `Space` | `⌥ Option` + `Space` |
+
+- **Private.** Speech is recognized on your computer, on the CPU. Nothing is sent anywhere.
+- **Live.** Text is typed into the focused field as you talk and copied to the clipboard.
+- **English and Russian.** The language is detected from the first second of speech.
+- **Light.** The model is loaded only while you dictate. On Windows that takes about 70 MB of memory, and under 10 MB when idle.
 
 ## Install
 
 Download the zip for your system from [Releases](https://github.com/Pirog17000/SpeakToMe/releases/latest). The program is not signed with a paid developer certificate, so both systems warn you on first launch.
 
-**Windows** (10 or 11, 64-bit). Unpack anywhere and run `SpeakToMe.exe`. If SmartScreen appears, choose More info → Run anyway. A microphone icon appears in the tray.
+**Windows** (64-bit). Unpack anywhere and run `SpeakToMe.exe`. If SmartScreen appears, choose More info → Run anyway. A microphone icon appears in the tray.
 
-**macOS** (13 or later, Apple Silicon and Intel).
+**macOS** (Apple Silicon and Intel).
 
 1. Unpack, move `SpeakToMe.app` to Applications and open it. When macOS blocks it, go to System Settings → Privacy & Security and choose Open Anyway.
 2. Allow the microphone and Accessibility when asked. Accessibility lets the program see the shortcut and type for you.
@@ -18,19 +36,37 @@ Download the zip for your system from [Releases](https://github.com/Pirog17000/S
 
 ## Good to know
 
-- The speech language is detected from the first second of speech and kept until you release the keys. You can fix it in the icon menu, where you can also change the interface language and turn on starting at login.
+- The icon menu sets the speech language, the interface language and starting at login.
+- The speech language stays the same until you release the keys.
 - The newest word appears once the model has confirmed it. If the model changes its mind, the end of the text is corrected in place. After a click, a key press or a window switch, text already typed is left alone.
 - A short press of the shortcut (under 0.25 s) still reaches the program you are in.
 - On Windows, typing into windows that run as administrator works only if SpeakToMe runs as administrator too.
-- The model is loaded only while you dictate: on Windows that is about 70 MB of memory, and under 10 MB when idle.
+
+## Model and credits
+
+Speech recognition is **TinyASR by Telegram**. SpeakToMe is an independent app built on top of it and is not affiliated with Telegram.
+
+- Model and original weights: [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) on Hugging Face
+- Engine source: [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr), commit `39021c5`, unmodified, in `vendor/tinyasr`
+- Try the model in the browser: [web demo](https://dkaraush.github.io/tinyasr/web/)
+
+The files in `Model` are the original weights, only unpacked:
+
+| File | What it does | License |
+|---|---|---|
+| `en-ru-uk.tzf` | Speech recognition (TinyASR) | GPL-3.0 |
+| `tinylid.bin` | Language detection (tinylid, part of TinyASR) | GPL-3.0 |
+| `silero_vad.onnx` | Tells speech from silence ([Silero VAD](https://github.com/snakers4/silero-vad)), required by TinyASR | MIT |
 
 ## Build
 
-Windows: `cargo build --release`, then put `target\release\SpeakToMe.exe` next to `Model`.
-macOS: `sh mac/bundle.sh` builds the app and the zip in `dist`.
+Requires [Rust](https://rustup.rs).
 
-Tools: `cargo run --example replay -- file.wav en auto` (recognition), `mic` (microphone level), `overlay` (overlay preview), `e2e` (typing and hotkey on a live system).
+- **Windows:** `cargo build --release`, then put `target\release\SpeakToMe.exe` next to `Model`.
+- **macOS:** `sh mac/bundle.sh` builds the app and the zip in `dist`.
+
+Tools: `cargo run --example replay -- file.wav en auto` (recognition), `mic` (microphone level), `overlay` (overlay preview), `demo` (frames for the picture above), `e2e` (typing and shortcut on a live system).
 
 ## License
 
-GPL-3.0. Built on [tinyasr](https://github.com/dkaraush/tinyasr) (GPL-3.0): the unmodified engine source, commit `39021c5`, is in `vendor/tinyasr`, and its weights are in `Model`. Voice detection: [Silero VAD](https://github.com/snakers4/silero-vad) (MIT).
+[GPL-3.0](LICENSE)

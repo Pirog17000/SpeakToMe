@@ -8,7 +8,7 @@ mod tray;
 
 pub use audio::Mic;
 pub use input::{clicked, copy, focus, type_text};
-pub use overlay::Overlay;
+pub use overlay::{Overlay, Text};
 pub use tray::Handle;
 
 use std::path::PathBuf;

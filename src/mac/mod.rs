@@ -9,7 +9,7 @@ mod tray;
 
 pub use audio::Mic;
 pub use input::{clicked, copy, focus, type_text};
-pub use overlay::Overlay;
+pub use overlay::{Overlay, Text};
 pub use sys::preview_pause;
 pub use tray::{Handle, run};
 
