@@ -43,6 +43,7 @@ unsafe extern "C" {
 struct DispatchQueue([u8; 0]);
 
 unsafe extern "C" {
+    pub fn malloc_zone_pressure_relief(zone: Ref, goal: usize) -> usize;
     static _dispatch_main_q: DispatchQueue;
     fn dispatch_async_f(queue: *const DispatchQueue, context: Ref, work: unsafe extern "C" fn(Ref));
 }

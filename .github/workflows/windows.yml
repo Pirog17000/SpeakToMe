@@ -31,10 +31,18 @@ jobs:
           $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
           $s.SetOutputToWaveFile("$pwd/out/en.wav", $fmt); $s.Speak('Hello, this is a dictation test. Can you hear me?'); $s.Dispose()
           target/release/examples/replay.exe out/en.wav ru auto | Select-Object -Last 2
+          function Shot($f) {
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+            [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $b.Size); $i.Save("$pwd/out/$f.png")
+          }
+          $o = Start-Process target/release/examples/overlay.exe -ArgumentList 4 -PassThru -NoNewWindow
+          Start-Sleep 2; Shot overlay; $o.WaitForExit()
           $app = Start-Process dist/SpeakToMe/SpeakToMe.exe -PassThru
           Start-Sleep 2
           Set-Clipboard 'before'
           $t = Start-Process target/release/examples/e2e.exe -ArgumentList out/en.wav -PassThru -NoNewWindow -RedirectStandardOutput out/e2e.txt
+          $null = $t.Handle
           Start-Sleep 5
           $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
           $i = New-Object Drawing.Bitmap $b.Width, $b.Height
@@ -42,6 +50,7 @@ jobs:
           $t.WaitForExit()
           Get-Content out/e2e.txt -Encoding utf8
           "app alive: $(-not $app.HasExited)"
+          if ($t.ExitCode -ne 0 -or $app.HasExited) { exit 1 }
         shell: powershell
       - uses: actions/upload-artifact@v4
         if: always()

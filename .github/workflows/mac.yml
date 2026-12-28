@@ -29,12 +29,12 @@ jobs:
           target/debug/examples/overlay 4 & sleep 2.5; screencapture -x out/overlay.png; wait
           target/debug/examples/mic || true
           dist/SpeakToMe.app/Contents/MacOS/SpeakToMe & APP=$!
-          sleep 2
+          sleep 2; footprint $APP | grep -i "footprint:"
           target/debug/examples/e2e out/ru.wav & E2E=$!
           sleep 6; screencapture -x out/e2e.png
           wait $E2E && R=0 || R=$?
           screencapture -x out/after.png
-          kill -0 $APP && echo "app alive" && ps -o rss= -p $APP
+          kill -0 $APP && echo "app alive"; sleep 1; footprint $APP | grep -i "footprint:"
           exit $R
       - uses: actions/upload-artifact@v4
         if: always()

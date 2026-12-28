@@ -13,6 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
 static CTRL_SPACE: AtomicU32 = AtomicU32::new(0);
+static FAILED: AtomicU32 = AtomicU32::new(0);
 static PLAIN_SPACE: AtomicU32 = AtomicU32::new(0);
 
 fn clipboard() -> Option<String> {
@@ -50,6 +51,9 @@ fn ctrl() -> bool {
 
 fn check(name: &str, ok: bool) {
     println!("{} {name}", if ok { "ok  " } else { "FAIL" });
+    if !ok {
+        FAILED.store(1, Relaxed);
+    }
 }
 
 fn overlay() -> bool {
@@ -120,7 +124,12 @@ fn scenario(top: HWND, edit: HWND, wav: &str, before: Option<&str>) {
         press(VK_SPACE, true); // автоповтор
         sleep(100);
     }
-    check("плашка видна, фокус в поле", overlay() && unsafe { GetForegroundWindow() } == top);
+    platform::init_thread();
+    if platform::Mic::open().is_ok() {
+        check("плашка видна, фокус в поле", overlay() && unsafe { GetForegroundWindow() } == top);
+    } else {
+        println!("     микрофона нет, плашка не проверялась");
+    }
     press(VK_SPACE, false);
     sleep(1500);
     check("плашка исчезла", !overlay());
@@ -187,4 +196,5 @@ pub fn main() {
             platform::copy(top, &b, true);
         }
     }
+    std::process::exit(FAILED.load(Relaxed) as i32);
 }

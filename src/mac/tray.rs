@@ -1,14 +1,14 @@
 // Copyright (c) Michael Susha aka Pirog, 2026
 //! Значок в строке меню, его меню и плашка. Всё в главном потоке.
 use super::overlay::Overlay;
-use super::sys::on_main;
+use super::sys::{malloc_zone_pressure_relief, on_main};
 use super::{audio, hotkey, input};
 use crate::ui::{self, SPEECH, tr};
 use crate::{Control, TAP};
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{class, define_class, msg_send, sel};
-use objc2_foundation::{NSString, ns_string};
+use objc2_foundation::{NSArray, NSString, ns_string};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
@@ -78,6 +78,8 @@ pub struct Handle;
 impl Handle {
     /// Диктовка дописана, возможно с ошибкой.
     pub fn done(self, error: Option<String>) {
+        // модель уже выгружена, но сам macOS не спешит забирать её память
+        unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
         on_main(move || {
             with(|a| a.done(error));
         });
@@ -223,10 +225,20 @@ impl App {
             let busy = self.control.busy();
             let name = if busy { ns_string!("mic.fill") } else { ns_string!("mic") };
             let image: Option<Retained<AnyObject>> = msg_send![class!(NSImage), imageWithSystemSymbolName: name, accessibilityDescription: ns_string!("SpeakToMe")];
-            let red: Option<Retained<AnyObject>> = if busy { Some(msg_send![class!(NSColor), systemRedColor]) } else { None };
+            // обычный значок красит сама система под строку меню, поэтому красный задаётся в самой картинке
+            let image = image.map(|i| {
+                if !busy {
+                    return i;
+                }
+                let red: Retained<AnyObject> = msg_send![class!(NSColor), systemRedColor];
+                let style: Retained<AnyObject> = msg_send![class!(NSImageSymbolConfiguration), configurationWithPaletteColors: &*NSArray::from_slice(&[&*red])];
+                let painted: Option<Retained<AnyObject>> = msg_send![&*i, imageWithSymbolConfiguration: &*style];
+                let painted = painted.unwrap_or(i);
+                let _: () = msg_send![&*painted, setTemplate: false];
+                painted
+            });
             let button: Retained<AnyObject> = msg_send![&*self.item, button];
             let _: () = msg_send![&*button, setImage: image.as_deref()];
-            let _: () = msg_send![&*button, setContentTintColor: red.as_deref()];
         }
     }
 
