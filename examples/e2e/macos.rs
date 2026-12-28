@@ -76,8 +76,11 @@ pub fn main() {
     pump(1000);
     let active: bool = unsafe { msg_send![&*app, isActive] };
     check("окно теста в фокусе", active);
-    let text = || -> String { unsafe { msg_send![&*view, string] as Retained<NSString> }.to_string() };
-    let clear = || unsafe { msg_send![&*view, setString: ns_string!("")] };
+    let text = || {
+        let s: Retained<NSString> = unsafe { msg_send![&*view, string] };
+        s.to_string()
+    };
+    let clear = || -> () { unsafe { msg_send![&*view, setString: ns_string!("")] } };
 
     let models = engine::load(&engine::model_dir().unwrap()).unwrap();
     let mut typist = typist::Typist::new();
@@ -101,7 +104,7 @@ pub fn main() {
     };
     ok &= check("буфер = расшифровка", board.is_some_and(|b| b.to_string() == want));
 
-    let _: () = clear();
+    clear();
     let ws = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
     let mut typist = typist::Typist::new();
     typist.show(&ws("раз два"));
@@ -115,7 +118,7 @@ pub fn main() {
     ok &= check("после касания только дописываем", text() == "раз два три");
 
     // удержание: пробелы не должны дойти до поля
-    let _: () = clear();
+    clear();
     press(OPTION_KEY, true, OPTION);
     for _ in 0..20 {
         press(SPACE, true, OPTION);
@@ -128,7 +131,7 @@ pub fn main() {
     ok &= check(&format!("пробелы не протекли: {held:?}"), !held.contains('\u{a0}'));
 
     // короткое нажатие возвращается программе: ⌥Space печатает неразрывный пробел
-    let _: () = clear();
+    clear();
     for _ in 0..5 {
         press(OPTION_KEY, true, OPTION);
         press(SPACE, true, OPTION);
