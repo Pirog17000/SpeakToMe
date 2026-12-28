@@ -6,10 +6,12 @@
 //!
 //! Правило против гонок: пока Ctrl отпущен для программ, его физические события до них не доходят. Иначе
 //! настоящее отпускание вклинивается между нашими нажатиями, и Ctrl теряется или залипает.
-use crate::output::{TAG, TOUCHED, key, send};
+use super::input::{TAG, key, send};
+use crate::TAP;
+use crate::typist::TOUCHED;
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
@@ -23,9 +25,6 @@ pub const WM_RELEASE: u32 = WM_APP + 2;
 pub const WM_REPLAY: u32 = WM_APP + 3;
 
 const CTRLS: [VIRTUAL_KEY; 2] = [VK_LCONTROL, VK_RCONTROL];
-
-/// Нажатие короче этого возвращается программе как обычный Ctrl+Space.
-pub const TAP: Duration = Duration::from_millis(250);
 
 struct Keys {
     hwnd: HWND,

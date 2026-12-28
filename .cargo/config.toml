@@ -1,0 +1,4 @@
+# Copyright (c) Michael Susha aka Pirog, 2026
+# exe без зависимости от Visual C++ Redistributable
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

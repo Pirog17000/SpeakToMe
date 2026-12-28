@@ -1,12 +1,10 @@
 // Copyright (c) Michael Susha aka Pirog, 2026
 //! Окно сообщений, значок в трее и его меню.
-use crate::overlay::Overlay;
-use crate::{CANCEL, FINISH, Job, RUN, hotkey};
+use super::hotkey;
+use super::overlay::Overlay;
+use crate::ui::{self, SPEECH, tr};
+use crate::{Control, TAP};
 use std::cell::RefCell;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::mpsc::Sender;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -25,8 +23,9 @@ const WM_HEARD: u32 = WM_APP + 6;
 const FRAMES: usize = 1;
 const FRAME_MS: u32 = 16;
 
-const LANGS: [(&str, &str); 3] = [("auto", "Русский / English"), ("ru", "Русский"), ("en", "English")];
-const ID_LANG: usize = 1; // и следующие, по числу языков
+const ID_SPEECH: usize = 1; // и следующие, по числу языков
+const ID_RUSSIAN: usize = 5;
+const ID_ENGLISH: usize = 6;
 const ID_AUTOSTART: usize = 10;
 const ID_EXIT: usize = 11;
 
@@ -34,10 +33,7 @@ const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const NAME: PCWSTR = w!("SpeakToMe");
 
 struct App {
-    jobs: Sender<Job>,
-    current: Option<Arc<AtomicU8>>,
-    busy: usize, // диктовки, которые ещё не дописаны
-    lang: usize,
+    control: Control,
     text: String, // услышанное в текущей диктовке
     overlay: Option<Overlay>,
     taskbar_created: u32,
@@ -59,7 +55,11 @@ fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
-pub fn run(jobs: Sender<Job>, start: impl FnOnce(HWND)) -> Result<()> {
+/// Окно программы, доступное из потока распознавания.
+#[derive(Clone, Copy)]
+pub struct Handle(pub usize);
+
+pub fn run() -> Result<()> {
     unsafe {
         let _mutex = CreateMutexW(None, false, w!("SpeakToMe.SingleInstance"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
@@ -69,9 +69,9 @@ pub fn run(jobs: Sender<Job>, start: impl FnOnce(HWND)) -> Result<()> {
         let instance = GetModuleHandleW(None)?.into();
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: instance, lpszClassName: NAME, ..Default::default() });
         let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), NAME, NAME, WINDOW_STYLE(0), 0, 0, 0, 0, None, None, Some(instance), None)?;
-        let app = App { jobs, current: None, busy: 0, lang: load_lang(), text: String::new(), overlay: None, taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")) };
+        let control = Control::new(Handle(hwnd.0 as usize), ui::load());
+        let app = App { control, text: String::new(), overlay: None, taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")) };
         APP.set(Some(app));
-        start(hwnd);
         hotkey::install(hwnd)?;
         icon(hwnd, NIM_ADD, false, None);
         let mut msg = MSG::default();
@@ -83,15 +83,29 @@ pub fn run(jobs: Sender<Job>, start: impl FnOnce(HWND)) -> Result<()> {
     Ok(())
 }
 
-/// Из потока распознавания: диктовка дописана, возможно с ошибкой.
-pub fn done(hwnd: HWND, error: Option<String>) {
-    let error = error.map_or(0, |e| Box::into_raw(Box::new(e)) as isize);
-    let _ = unsafe { PostMessageW(Some(hwnd), WM_DONE, WPARAM(0), LPARAM(error)) };
-}
+impl Handle {
+    /// Диктовка дописана, возможно с ошибкой.
+    pub fn done(self, error: Option<String>) {
+        self.post(WM_DONE, error);
+    }
 
-/// Из потока распознавания: текст изменился.
-pub fn heard(hwnd: HWND, text: String) {
-    let _ = unsafe { PostMessageW(Some(hwnd), WM_HEARD, WPARAM(0), LPARAM(Box::into_raw(Box::new(text)) as isize)) };
+    /// Текст изменился.
+    pub fn heard(self, text: String) {
+        self.post(WM_HEARD, Some(text));
+    }
+
+    pub fn copy(self, text: &str, last: bool) -> bool {
+        super::input::copy(self.hwnd(), text, last)
+    }
+
+    fn hwnd(self) -> HWND {
+        HWND(self.0 as *mut _)
+    }
+
+    fn post(self, msg: u32, text: Option<String>) {
+        let text = text.map_or(0, |t| Box::into_raw(Box::new(t)) as isize);
+        let _ = unsafe { PostMessageW(Some(self.hwnd()), msg, WPARAM(0), LPARAM(text)) };
+    }
 }
 
 pub fn fatal(text: &str) {
@@ -103,34 +117,28 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         hotkey::WM_HOLD => {
             hotkey::lift_ctrl(wparam.0);
             with(|a| {
-                let state = Arc::new(AtomicU8::new(RUN));
-                let _ = a.jobs.send(Job { lang: (a.lang > 0).then_some(LANGS[a.lang].0), state: state.clone() });
-                a.current = Some(state);
-                a.busy += 1;
+                a.control.hold();
                 a.set_text(String::new());
                 if a.overlay.is_none() {
-                    unsafe { SetTimer(Some(hwnd), FRAMES, hotkey::TAP.as_millis() as u32, None) };
+                    unsafe { SetTimer(Some(hwnd), FRAMES, TAP.as_millis() as u32, None) };
                 }
             });
             icon(hwnd, NIM_MODIFY, true, None);
         }
         hotkey::WM_RELEASE => {
-            if let Some(state) = with(|a| a.current.take()).flatten() {
-                state.store(if wparam.0 == 1 { CANCEL } else { FINISH }, Ordering::Relaxed);
-            }
+            with(|a| a.control.release(wparam.0 == 1));
         }
         hotkey::WM_REPLAY => hotkey::replay_tap(),
         WM_DONE => {
             let error = (lparam.0 != 0).then(|| unsafe { *Box::from_raw(lparam.0 as *mut String) });
-            let busy = with(|a| {
-                a.busy -= 1;
-                if a.busy == 0 {
+            with(|a| {
+                a.control.done();
+                if !a.control.busy() {
                     let _ = unsafe { KillTimer(Some(hwnd), FRAMES) };
                     a.overlay = None;
                 }
-                a.busy > 0
             });
-            icon(hwnd, NIM_MODIFY, busy == Some(true), error.as_deref());
+            icon(hwnd, NIM_MODIFY, recording(), error.as_deref());
         }
         WM_HEARD => {
             let text = unsafe { *Box::from_raw(lparam.0 as *mut String) };
@@ -146,26 +154,26 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             });
         }
         WM_TRAY if matches!(lparam.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP) => menu(hwnd),
-        WM_SETTINGCHANGE => icon(hwnd, NIM_MODIFY, with(|a| a.busy > 0) == Some(true), None),
+        WM_SETTINGCHANGE => icon(hwnd, NIM_MODIFY, recording(), None),
         WM_DESTROY => unsafe { PostQuitMessage(0) },
-        _ if with(|a| a.taskbar_created) == Some(msg) => icon(hwnd, NIM_ADD, false, None),
+        _ if with(|a| a.taskbar_created) == Some(msg) => icon(hwnd, NIM_ADD, recording(), None),
         _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
     LRESULT(0)
 }
 
 fn menu(hwnd: HWND) {
-    let Some(lang) = with(|a| a.lang) else { return };
+    let Some(speech) = with(|a| a.control.speech) else { return };
     let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
-        for (i, (_, name)) in LANGS.iter().enumerate() {
-            let _ = AppendMenuW(menu, MF_STRING, ID_LANG + i, &HSTRING::from(*name));
-        }
-        let _ = CheckMenuRadioItem(menu, ID_LANG as u32, (ID_LANG + LANGS.len() - 1) as u32, (ID_LANG + lang) as u32, MF_BYCOMMAND.0);
+        let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, &HSTRING::from(ui::hint()));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        let _ = AppendMenuW(menu, MF_STRING | check(autostart()), ID_AUTOSTART, w!("Запускать с Windows"));
-        let _ = AppendMenuW(menu, MF_STRING, ID_EXIT, w!("Выход"));
+        submenu(menu, tr("Язык речи", "Speech language"), &ui::speech_names(), ID_SPEECH, speech);
+        submenu(menu, tr("Язык интерфейса", "Interface language"), &["Русский", "English"], ID_RUSSIAN, ui::english() as usize);
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        let _ = AppendMenuW(menu, MF_STRING | check(autostart()), ID_AUTOSTART, &HSTRING::from(tr("Запускать с Windows", "Start with Windows")));
+        let _ = AppendMenuW(menu, MF_STRING, ID_EXIT, &HSTRING::from(tr("Выход", "Exit")));
         let mut at = POINT::default();
         let _ = GetCursorPos(&mut at);
         let _ = SetForegroundWindow(hwnd); // иначе меню не закроется по клику мимо
@@ -176,24 +184,38 @@ fn menu(hwnd: HWND) {
             ID_EXIT => {
                 let _ = DestroyWindow(hwnd);
             }
-            _ if id >= ID_LANG && id < ID_LANG + LANGS.len() => {
-                with(|a| a.lang = id - ID_LANG);
-                if std::fs::write(lang_file(), LANGS[id - ID_LANG].0).is_err() {
-                    icon(hwnd, NIM_MODIFY, false, Some("Не удалось сохранить язык: папка программы недоступна для записи"));
-                }
+            ID_RUSSIAN | ID_ENGLISH => {
+                ui::set_english(id == ID_ENGLISH);
+                save(hwnd, speech);
+            }
+            _ if (ID_SPEECH..ID_SPEECH + SPEECH.len()).contains(&id) => {
+                with(|a| a.control.speech = id - ID_SPEECH);
+                save(hwnd, id - ID_SPEECH);
             }
             _ => {}
         }
     }
 }
 
-fn lang_file() -> PathBuf {
-    std::env::current_exe().unwrap_or_default().with_extension("lang")
+/// Подменю с выбором одного из `names`; их команды идут подряд от `id`.
+unsafe fn submenu(menu: HMENU, title: &str, names: &[&str], id: usize, chosen: usize) {
+    unsafe {
+        let Ok(sub) = CreatePopupMenu() else { return };
+        for (i, name) in names.iter().enumerate() {
+            let _ = AppendMenuW(sub, MF_STRING, id + i, &HSTRING::from(*name));
+        }
+        let _ = CheckMenuRadioItem(sub, id as u32, (id + names.len() - 1) as u32, (id + chosen) as u32, MF_BYCOMMAND.0);
+        let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, &HSTRING::from(title));
+    }
 }
 
-fn load_lang() -> usize {
-    let code = std::fs::read_to_string(lang_file()).unwrap_or_default();
-    LANGS.iter().position(|l| l.0 == code.trim()).unwrap_or(0)
+/// Сохраняет выбор и обновляет подсказку значка.
+fn save(hwnd: HWND, speech: usize) {
+    icon(hwnd, NIM_MODIFY, recording(), ui::save(speech).err());
+}
+
+fn recording() -> bool {
+    with(|a| a.control.busy()) == Some(true)
 }
 
 fn command() -> Vec<u16> {
@@ -222,7 +244,7 @@ fn set_autostart(on: bool) {
 
 fn icon(hwnd: HWND, action: NOTIFY_ICON_MESSAGE, recording: bool, error: Option<&str>) {
     let mut n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: WM_TRAY, ..Default::default() };
-    fill(&mut n.szTip, "SpeakToMe: удерживай Ctrl+Space");
+    fill(&mut n.szTip, &format!("SpeakToMe. {}", ui::hint()));
     if let Some(e) = error {
         n.uFlags |= NIF_INFO;
         n.dwInfoFlags = NIIF_WARNING;

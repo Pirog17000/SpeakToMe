@@ -1,15 +1,13 @@
 // Copyright (c) Michael Susha aka Pirog, 2026
 //! Слышит ли программа микрофон: секунда записи, только уровень.
-#[path = "../src/audio.rs"]
-mod audio;
+use speaktome::platform;
 
 use std::time::Instant;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 fn main() {
-    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    platform::init_thread();
     let t = Instant::now();
-    let mic = audio::Mic::open().unwrap();
+    let mic = platform::Mic::open().unwrap();
     println!("открыт за {:?}", t.elapsed());
     let (t, mut pcm) = (Instant::now(), Vec::new());
     while t.elapsed().as_millis() < 1000 {

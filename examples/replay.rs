@@ -1,8 +1,7 @@
 // Copyright (c) Michael Susha aka Pirog, 2026
 //! Прогон WAV (16 кГц, моно, s16) через движок: replay <file.wav> <ru|en> [auto]
 //! С auto язык определяется сам, а указанный служит предположением.
-#[path = "../src/engine.rs"]
-mod engine;
+use speaktome::engine;
 
 use std::time::Instant;
 

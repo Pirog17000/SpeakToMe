@@ -1,0 +1,43 @@
+# Copyright (c) Michael Susha aka Pirog, 2026
+name: macOS
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo build --examples
+      - run: sh mac/bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: dist/*.zip
+          compression-level: 0
+      - name: Recognition
+        run: |
+          mkdir out
+          say -o out/en.wav --data-format=LEI16@16000 "Hello, this is a dictation test. Can you hear me?"
+          say -v '?' | grep ru_RU || true
+          say -v Milena -o out/ru.wav --data-format=LEI16@16000 "Привет, это проверка диктовки. Ты меня слышишь?" || cp out/en.wav out/ru.wav
+          for f in en ru; do target/debug/examples/replay out/$f.wav ru auto | tail -2; done
+      - name: Live check
+        run: |
+          target/debug/examples/overlay 4 & sleep 2.5; screencapture -x out/overlay.png; wait
+          target/debug/examples/mic || true
+          dist/SpeakToMe.app/Contents/MacOS/SpeakToMe & APP=$!
+          sleep 2
+          target/debug/examples/e2e out/ru.wav & E2E=$!
+          sleep 6; screencapture -x out/e2e.png
+          wait $E2E && R=0 || R=$?
+          screencapture -x out/after.png
+          kill -0 $APP && echo "app alive" && ps -o rss= -p $APP
+          exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks
+          path: out

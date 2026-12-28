@@ -1,11 +1,7 @@
 // Copyright (c) Michael Susha aka Pirog, 2026
 //! Проверка на живой Windows в собственном окне: e2e <ru.wav>
 //! 1) печать и буфер обмена; 2) хоткей запущенного SpeakToMe.exe. Если фокус ушёл из окна, тест прерывается.
-#![allow(dead_code)]
-#[path = "../src/engine.rs"]
-mod engine;
-#[path = "../src/output.rs"]
-mod output;
+use speaktome::{engine, platform, typist};
 
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
@@ -66,7 +62,7 @@ fn scenario(top: HWND, edit: HWND, wav: &str, before: Option<&str>) {
             press(VK_SPACE, false);
             press(VK_LCONTROL, false);
             if let Some(b) = before {
-                output::copy(top, b, true);
+                platform::copy(top, b, true);
             }
             println!("ABORT: окно теста не в фокусе");
             std::process::exit(2);
@@ -78,17 +74,17 @@ fn scenario(top: HWND, edit: HWND, wav: &str, before: Option<&str>) {
     let models = engine::load(&engine::model_dir().unwrap()).unwrap();
     guard();
 
-    let mut typist = output::Typist::new();
+    let mut typist = typist::Typist::new();
     let mut chunks = pcm.chunks(640);
     let next = |out: &mut Vec<f32>| chunks.next().map(|c| out.extend_from_slice(c)).is_some();
     let (words, _) = engine::transcribe(&models, None, "ru", next, |w| {
         guard();
         typist.show(w);
-        output::copy(top, &w.join(" "), false);
+        platform::copy(top, &w.join(" "), false);
     })
     .unwrap();
     typist.close();
-    output::copy(top, &words.join(" "), true);
+    platform::copy(top, &words.join(" "), true);
     sleep(300);
     let want = words.join(" ");
     println!("{want}\nстёрто {} симв. из {}", typist.erased, want.chars().count());
@@ -102,13 +98,13 @@ fn scenario(top: HWND, edit: HWND, wav: &str, before: Option<&str>) {
     // пользователь передвинул каретку: напечатанное раньше не трогаем
     unsafe { SendMessageW(edit, WM_SETTEXT, None, Some(LPARAM(w!("").as_ptr() as isize))) };
     let ws = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
-    let mut typist = output::Typist::new();
+    let mut typist = typist::Typist::new();
     typist.show(&ws("раз два"));
     typist.show(&ws("раз, двести"));
     sleep(200);
     check("хвост исправлен в поле", text(edit) == "раз, двести");
     typist.show(&ws("раз два"));
-    output::TOUCHED.store(true, Relaxed);
+    typist::TOUCHED.store(true, Relaxed);
     typist.show(&ws("раз, двести три"));
     sleep(200);
     check("после касания только дописываем", text(edit) == "раз два три");
@@ -156,7 +152,7 @@ fn scenario(top: HWND, edit: HWND, wav: &str, before: Option<&str>) {
     check("короткие нажатия пройдены, обычный пробел работает", PLAIN_SPACE.load(Relaxed) == 1 && CTRL_SPACE.load(Relaxed) == 0);
 }
 
-fn main() {
+pub fn main() {
     let wav = std::env::args().nth(1).unwrap();
     let before = clipboard();
     if before.is_none() && unsafe { CountClipboardFormats() } > 0 {
@@ -188,7 +184,7 @@ fn main() {
             sleep(1);
         }
         if let Some(b) = before {
-            output::copy(top, &b, true);
+            platform::copy(top, &b, true);
         }
     }
 }

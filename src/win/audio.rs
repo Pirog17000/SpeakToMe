@@ -4,7 +4,6 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-use windows::core::Result;
 
 const RATE: u32 = 16_000;
 /// Запас буфера (100 нс): переживает загрузку модели и самый долгий проход распознавания.
@@ -18,7 +17,11 @@ pub struct Mic {
 
 impl Mic {
     /// Открывает микрофон и сразу начинает запись. COM на потоке должен быть инициализирован.
-    pub fn open() -> Result<Mic> {
+    pub fn open() -> Result<Mic, String> {
+        Self::start().map_err(|e| e.message())
+    }
+
+    fn start() -> windows::core::Result<Mic> {
         unsafe {
             let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let client: IAudioClient = devices.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None)?;
@@ -42,7 +45,11 @@ impl Mic {
     }
 
     /// Ждёт новый звук (не дольше 50 мс) и дописывает в `out` всё накопленное.
-    pub fn read(&self, out: &mut Vec<f32>) -> Result<()> {
+    pub fn read(&self, out: &mut Vec<f32>) -> Result<(), String> {
+        self.drain(out).map_err(|e| e.message())
+    }
+
+    fn drain(&self, out: &mut Vec<f32>) -> windows::core::Result<()> {
         unsafe {
             WaitForSingleObject(self.ready, 50);
             while self.capture.GetNextPacketSize()? > 0 {

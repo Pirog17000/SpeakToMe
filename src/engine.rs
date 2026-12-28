@@ -1,18 +1,19 @@
 // Copyright (c) Michael Susha aka Pirog, 2026
 //! Диктовка: звук -> модель -> устоявшийся текст.
+use crate::ui::tr;
 use std::path::{Path, PathBuf};
 use tinyasr::{Event, Models, Options, SAMPLE_RATE, Session, lid};
 
 const THREADS: usize = 2;
 
-/// Папка Model рядом с exe или выше (при запуске из target/).
+/// Папка Model рядом с программой или выше (при запуске из target/), на Mac в ресурсах .app.
 pub fn model_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    exe.ancestors().skip(1).map(|d| d.join("Model")).find(|d| d.is_dir())
+    exe.ancestors().skip(1).flat_map(|d| [d.join("Model"), d.join("Resources/Model")]).find(|d| d.is_dir())
 }
 
 pub fn load(dir: &Path) -> Result<Models, String> {
-    let mut m = Models::load_file(dir.join("en-ru-uk.tzf"), dir.join("silero_vad.onnx")).map_err(|e| format!("Модель не загрузилась: {e}"))?;
+    let mut m = Models::load_file(dir.join("en-ru-uk.tzf"), dir.join("silero_vad.onnx")).map_err(|e| format!("{}: {e}", tr("Модель не загрузилась", "Could not load the model")))?;
     m.set_threads(THREADS);
     Ok(m)
 }
@@ -62,7 +63,7 @@ const LANG_MAX: usize = 2 * LANG_MIN;
 const LANG_STEP: usize = LANG_MIN / 5;
 
 pub fn load_lid(dir: &Path) -> Result<lid::Model, String> {
-    let read = |name: &str| std::fs::read(dir.join(name)).map_err(|e| format!("Не читается {name}: {e}"));
+    let read = |name: &str| std::fs::read(dir.join(name)).map_err(|e| format!("{} {name}: {e}", tr("Не читается", "Cannot read")));
     let mut m = lid::Model::from_bytes(&read("tinylid.bin")?)?;
     m.set_vad(&read("silero_vad.onnx")?)?;
     Ok(m)
