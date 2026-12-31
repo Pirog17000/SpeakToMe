@@ -2,7 +2,7 @@
 
 <p align="center">
   Удерживай клавиши и говори: текст появляется прямо там, где ты печатаешь.<br>
-  Офлайн-диктовка для Windows и macOS на модели <a href="https://huggingface.co/TelegramMessenger/TinyASR">TinyASR от Telegram</a>.
+  Офлайн-диктовка для Windows и macOS на модели <a href="https://huggingface.co/alesha-pro/TinyASR-RU-IT">TinyASR-RU-IT от alesha-pro</a>.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 - **Приватно.** Речь распознаётся на твоём компьютере, на процессоре. Никуда ничего не отправляется.
 - **На лету.** Текст по ходу речи печатается в поле в фокусе и попадает в буфер обмена.
-- **Русский и английский.** Язык определяется по первой секунде речи.
+- **Русский и английский.** Язык определяется по первой секунде речи. Английские IT-термины в русской речи обычно пишутся латиницей.
 - **Легко.** Модель загружается только на время диктовки. На Windows это около 70 МБ памяти, в простое меньше 10 МБ.
 
 ## Установка
@@ -44,17 +44,18 @@
 
 ## Модель и авторы
 
-Речь распознаёт **TinyASR от Telegram**. SpeakToMe — независимая программа на её основе, с Telegram она не связана.
+Речь распознаёт **[TinyASR-RU-IT](https://huggingface.co/alesha-pro/TinyASR-RU-IT) от [alesha-pro](https://huggingface.co/alesha-pro)**: это TinyASR от Telegram, дообученная на разговорном русском и русской IT-речи с английскими терминами. SpeakToMe — независимая программа, с авторами моделей она не связана.
 
-- Модель и оригинальные веса: [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) на Hugging Face
+- Модель: [alesha-pro/TinyASR-RU-IT](https://huggingface.co/alesha-pro/TinyASR-RU-IT) на Hugging Face
+- Базовая модель: [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)
 - Исходники движка: [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr), коммит `39021c5`, без изменений, в `vendor/tinyasr`
-- Попробовать модель в браузере: [веб-демо](https://dkaraush.github.io/tinyasr/web/)
+- Попробовать базовую модель в браузере: [веб-демо](https://dkaraush.github.io/tinyasr/web/)
 
-В `Model` лежат оригинальные веса, только распакованные:
+В `Model` лежат авторские веса, только распакованные:
 
 | Файл | Что делает | Лицензия |
 |---|---|---|
-| `en-ru-uk.tzf` | Распознаёт речь (TinyASR) | GPL-3.0 |
+| `en-ru-uk.tzf` | Распознаёт речь ([TinyASR-RU-IT](https://huggingface.co/alesha-pro/TinyASR-RU-IT) от alesha-pro) | [Apache-2.0](Model/en-ru-uk.LICENSE) |
 | `tinylid.bin` | Определяет язык (tinylid, часть TinyASR) | GPL-3.0 |
 | `silero_vad.onnx` | Отличает речь от тишины ([Silero VAD](https://github.com/snakers4/silero-vad)), нужен TinyASR | MIT |
 
